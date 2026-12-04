@@ -35,3 +35,9 @@ Hexes de topo plano, colunas ímpares deslocadas para baixo, numeração CCLL a 
 
 ## Desenvolver
 `npm install`, `npm run build` (gera `main.js`). `npm run harness` + abrir `harness/index.html` roda o editor fora do Obsidian.
+
+## Instalar com BRAT
+BRAT → Add Beta plugin → `Exile152/obsidian-hexmap`. (Repo privado: coloque um token do GitHub nas configurações do BRAT, ou deixe o repo público.)
+
+## Publicar nova versão
+Suba `version` em `manifest.json` e `package.json`, faça commit e crie uma tag com o mesmo número (ex.: `0.1.1`). O GitHub Actions monta o release com `main.js`, `manifest.json` e `styles.css`.
