@@ -1,11 +1,11 @@
 // The map editor UI. Plain DOM + canvas, no Obsidian imports, so it also runs in the test harness.
 
 import {
-  HexMap, HexFeature, HEX, GlyphKind, cleanFeature, floodFill, hexCenter, hexId, hexesInRadius,
-  mapSize, pixelToHex, resizeMap,
+  HexMap, HexFeature, HEX, cleanFeature, floodFill, hexCenter, hexId, hexesInRadius,
+  makeChildMap, mapSize, parseHexId, pixelToHex, resizeMap,
 } from "./model";
 import { render, renderFull } from "./render";
-import { ICONS, ICON_BY_ID, drawIcon } from "./icons";
+import { ICONS, INK, TERRAIN_SYMBOLS, drawIcon, drawSymbol } from "./icons";
 
 export interface EditorHost {
   onChange(map: HexMap): void;
@@ -27,13 +27,19 @@ const TOOLS: { id: Tool; label: string; key: string; tip: string }[] = [
   { id: "pan", label: "Mover", key: "h", tip: "Arrasta o mapa (H). Também: botão do meio, botão direito ou espaço+arrastar." },
 ];
 
-const GLYPHS: GlyphKind[] = ["none", "waves", "grass", "farm", "forest", "pines", "jungle", "hills", "mountains", "swamp", "dunes", "cracks", "snow", "ruins"];
+const GLYPHS: string[] = ["none", ...TERRAIN_SYMBOLS];
 
 interface Snapshot { terrain: string[][]; features: Record<string, HexFeature>; cols: number; rows: number }
 
 export class MapEditor {
+  /** the map currently shown (the root map or a sub-map) */
   map: HexMap;
+  /** the whole file */
+  rootMap: HexMap;
+  /** hex numbers leading from the root map to the current sub-map */
+  trail: string[] = [];
   root: HTMLElement;
+  private crumbs!: HTMLElement;
   host: EditorHost;
   readOnly: boolean;
 
@@ -72,6 +78,7 @@ export class MapEditor {
   constructor(root: HTMLElement, map: HexMap, host: EditorHost, opts: { readOnly?: boolean } = {}) {
     this.root = root;
     this.map = map;
+    this.rootMap = map;
     this.host = host;
     this.readOnly = !!opts.readOnly;
     this.terrainId = map.terrains[2]?.id ?? map.terrains[0].id;
@@ -82,13 +89,80 @@ export class MapEditor {
   // ---------------------------------------------------------------- public
 
   setMap(map: HexMap, keepView = true) {
-    this.map = map;
+    this.rootMap = map;
+    let cur = map;
+    const trail: string[] = [];
+    for (const k of this.trail) { const c = cur.children?.[k]; if (!c) break; cur = c; trail.push(k); }
+    if (trail.length !== this.trail.length) keepView = false;
+    this.trail = trail;
+    this.map = cur;
     if (!map.terrains.some((t) => t.id === this.terrainId)) this.terrainId = map.terrains[0].id;
     if (this.selected && (this.selected[0] >= map.cols || this.selected[1] >= map.rows)) this.selected = null;
     if (!keepView) this.fitted = false;
     this.refreshPalettes();
     this.refreshInspector();
+    this.refreshCrumbs();
     this.requestDraw();
+  }
+
+  /** Go into the sub-map of hex `id` on the current map. */
+  enter(id: string) {
+    const c = this.map.children?.[id];
+    if (!c) return false;
+    this.trail.push(id);
+    this.switchTo(c);
+    return true;
+  }
+
+  /** Go up to trail level `depth` (0 = root map). */
+  up(depth = this.trail.length - 1) {
+    if (depth < 0 || depth >= this.trail.length) return;
+    const leaving = this.trail[depth];
+    this.trail = this.trail.slice(0, depth);
+    let cur = this.rootMap;
+    for (const k of this.trail) cur = cur.children![k];
+    this.switchTo(cur);
+    const p = parseHexId(leaving, cur);
+    if (p) { this.selected = p; this.refreshInspector(); }
+  }
+
+  /** Open a path like "1612/0304" (used by embeds). */
+  goTo(path: string[]) {
+    this.trail = [];
+    this.switchTo(this.rootMap);
+    for (const k of path) if (!this.enter(k)) break;
+  }
+
+  private switchTo(m: HexMap) {
+    this.map = m;
+    this.undoStack = [];
+    this.redoStack = [];
+    this.selected = null;
+    this.hover = null;
+    if (!m.terrains.some((t) => t.id === this.terrainId)) this.terrainId = m.terrains[0].id;
+    this.fitted = false;
+    this.fit();
+    this.refreshPalettes();
+    this.refreshInspector();
+    this.refreshCrumbs();
+    this.refreshToolbar();
+    this.requestDraw();
+  }
+
+  private refreshCrumbs() {
+    const el = this.crumbs;
+    if (!el) return;
+    el.innerHTML = "";
+    if (!this.trail.length) { el.style.display = "none"; return; }
+    el.style.display = "";
+    const names = [this.rootMap.name, ...this.trail];
+    names.forEach((n, i) => {
+      if (i) this.el("span", "hexmap-crumb-sep", el, "›");
+      const last = i === names.length - 1;
+      const b = this.el(last ? "span" : "button", last ? "hexmap-crumb-cur" : "hexmap-btn hexmap-small", el, i ? `hex ${n}` : n);
+      if (!last) (b as HTMLButtonElement).onclick = () => this.up(i);
+    });
+    this.el("span", "hexmap-muted", el, `  1 hex = ${this.map.hexKm} km`);
   }
 
   destroy() {
@@ -181,14 +255,18 @@ export class MapEditor {
       this.el("span", "", colorRow, "Cor do ícone");
       const ci = this.el("input", "", colorRow) as HTMLInputElement;
       ci.type = "color";
-      ci.value = "#f4efe3";
-      ci.oninput = () => { this.iconColor = ci.value.toLowerCase() === "#f4efe3" ? "" : ci.value; this.refreshPalettes(); };
+      ci.value = INK;
+      ci.oninput = () => { this.iconColor = ci.value.toLowerCase() === INK ? "" : ci.value; this.refreshPalettes(); };
       const reset = this.el("button", "hexmap-btn hexmap-small", colorRow, "padrão");
-      reset.onclick = () => { ci.value = "#f4efe3"; this.iconColor = ""; this.refreshPalettes(); };
+      reset.onclick = () => { ci.value = INK; this.iconColor = ""; this.refreshPalettes(); };
+      const cr = this.el("div", "hexmap-credit", side);
+      cr.innerHTML = 'Símbolos: <a href="https://game-icons.net">game-icons.net</a> (Lorc, Delapouite e outros), CC BY 3.0';
     }
 
     this.wrap = this.el("div", "hexmap-canvas-wrap", body);
     this.canvas = this.el("canvas", "hexmap-canvas", this.wrap);
+    this.crumbs = this.el("div", "hexmap-crumbs", this.wrap);
+    this.crumbs.style.display = "none";
     if (!this.readOnly) this.inspector = this.el("div", "hexmap-inspector", body);
     this.status = this.el("div", "hexmap-status", root);
 
@@ -249,7 +327,7 @@ export class MapEditor {
       cv.style.width = "34px"; cv.style.height = "34px";
       const g = cv.getContext("2d")!;
       g.scale(dpr, dpr);
-      drawIcon(g, ic.id, 17, 18, 26, this.iconColor || "#f4efe3");
+      drawIcon(g, ic.id, 17, 17, 30, this.iconColor || undefined);
       b.onclick = () => { this.iconId = ic.id; this.setTool("icon"); this.refreshPalettes(); };
     }
   }
@@ -308,8 +386,8 @@ export class MapEditor {
     const colorL = field("Cor do ícone");
     const col = this.el("input", "", colorL) as HTMLInputElement;
     col.type = "color";
-    col.value = f.color || "#f4efe3";
-    col.onchange = () => this.setFeature(id, { color: col.value.toLowerCase() === "#f4efe3" ? "" : col.value });
+    col.value = f.color || INK;
+    col.onchange = () => this.setFeature(id, { color: col.value.toLowerCase() === INK ? "" : col.value });
 
     const label = this.el("input", "", field("Nome no mapa")) as HTMLInputElement;
     label.value = f.label ?? "";
@@ -341,6 +419,41 @@ export class MapEditor {
     notes.rows = 5;
     notes.value = f.notes ?? "";
     this.liveText(notes, id, "notes");
+
+    // ---- sub-map
+    this.el("div", "hexmap-heading hexmap-gap", ins, "Submapa");
+    const child = this.map.children?.[id];
+    if (child) {
+      this.el("p", "hexmap-muted", ins, `${child.cols}×${child.rows} hexes de ${child.hexKm} km (${child.ratio ?? "?"} por hex daqui).`);
+      const row = this.el("div", "hexmap-linkrow", ins);
+      const go = this.el("button", "hexmap-btn mod-cta", row, "Entrar");
+      go.title = "Também: duplo clique no hex";
+      go.onclick = () => this.enter(id);
+      const del = this.el("button", "hexmap-btn hexmap-danger", row, "Apagar submapa");
+      del.onclick = () => {
+        if (del.dataset.armed) { delete this.map.children![id]; if (!Object.keys(this.map.children!).length) delete this.map.children; this.changed(); this.refreshInspector(); return; }
+        del.dataset.armed = "1";
+        del.textContent = "Certeza? Clique de novo";
+      };
+    } else {
+      this.el("p", "hexmap-muted", ins, "Abre um mapa mais detalhado dentro deste hex, guardado neste mesmo arquivo. Começa pintado com o terreno daqui e dos vizinhos.");
+      const row = this.el("div", "hexmap-linkrow", ins);
+      const n = this.el("input", "", row) as HTMLInputElement;
+      n.type = "number"; n.min = "2"; n.max = "40"; n.value = "5";
+      n.title = "Quantos hexes menores cabem de lado a lado neste hex";
+      n.style.width = "4em";
+      const kmL = this.el("span", "hexmap-muted", row);
+      const upd = () => { kmL.textContent = `hexes de ${+(this.map.hexKm / (Number(n.value) || 5)).toFixed(2)} km`; };
+      n.oninput = upd; upd();
+      n.onkeydown = (e) => e.stopPropagation();
+      const mk = this.el("button", "hexmap-btn", ins, "Criar submapa");
+      mk.onclick = () => {
+        this.map.children = this.map.children ?? {};
+        this.map.children[id] = makeChildMap(this.map, c, r, Number(n.value) || 5);
+        this.changed();
+        this.enter(id);
+      };
+    }
 
     const clear = this.el("button", "hexmap-btn hexmap-danger", ins, "Limpar hex");
     clear.onclick = () => {
@@ -403,9 +516,10 @@ export class MapEditor {
         co.type = "color"; co.value = t.color;
         co.oninput = () => { t.color = co.value; };
         const gl = this.el("select", "", row) as HTMLSelectElement;
-        for (const k of GLYPHS) { const o = this.el("option", "", gl, k) as HTMLOptionElement; o.value = k; }
+        for (const k of GLYPHS) { const o = this.el("option", "", gl, k === "none" ? "— sem símbolo —" : k) as HTMLOptionElement; o.value = k; }
+        if (!GLYPHS.includes(t.glyph)) { const o = this.el("option", "", gl, t.glyph) as HTMLOptionElement; o.value = t.glyph; }
         gl.value = t.glyph;
-        gl.onchange = () => { t.glyph = gl.value as GlyphKind; };
+        gl.onchange = () => { t.glyph = gl.value; };
         const up = this.el("button", "hexmap-btn hexmap-small", row, "↑");
         up.title = "Subir (o primeiro da lista é o terreno de preenchimento)";
         up.disabled = i === 0;
@@ -493,7 +607,7 @@ export class MapEditor {
 
   private changed() {
     this.requestDraw();
-    if (!this.readOnly) this.host.onChange(this.map);
+    if (!this.readOnly) this.host.onChange(this.rootMap);
   }
 
   // ---------------------------------------------------------------- export
@@ -586,7 +700,7 @@ export class MapEditor {
       this.pointers.delete(e.pointerId);
       if (d?.kind === "pan" && !d.moved && this.readOnly && e.button === 0) {
         const h = this.hexAt(e.clientX, e.clientY);
-        if (h) this.openLinkAt(h, e.ctrlKey || e.metaKey);
+        if (h && !this.enter(hexId(h[0], h[1], this.map))) this.openLinkAt(h, e.ctrlKey || e.metaKey);
       }
       if (d?.kind === "pinch" && this.pointers.size === 1) { this.drag = null; return; }
       if (this.pointers.size === 0) this.drag = null;
@@ -597,7 +711,10 @@ export class MapEditor {
 
     on(cv, "dblclick", (e: MouseEvent) => {
       const h = this.hexAt(e.clientX, e.clientY);
-      if (h && (this.tool === "select" || this.tool === "pan")) this.openLinkAt(h, e.ctrlKey || e.metaKey);
+      if (!h || this.readOnly || !(this.tool === "select" || this.tool === "pan")) return;
+      const id = hexId(h[0], h[1], this.map);
+      if (!(e.ctrlKey || e.metaKey) && this.enter(id)) return;
+      this.openLinkAt(h, e.ctrlKey || e.metaKey);
     });
 
     on(cv, "wheel", (e: WheelEvent) => {
@@ -621,6 +738,7 @@ export class MapEditor {
       if (mod || e.altKey) return;
       if (e.key === " ") { this.spaceDown = true; e.preventDefault(); return; }
       if (e.key === "0") { this.fit(); return; }
+      if (e.key === "Backspace" && this.trail.length) { e.preventDefault(); this.up(); return; }
       if (this.readOnly) return;
       const t = TOOLS.find((t) => t.key === e.key.toLowerCase());
       if (t) { this.setTool(t.id); e.preventDefault(); return; }

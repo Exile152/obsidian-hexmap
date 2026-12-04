@@ -1,4 +1,5 @@
 // Map data, coordinates and editing operations. No Obsidian or DOM here.
+import { OLD_GLYPHS, OLD_ICON_IDS } from "./icons";
 
 export interface Terrain {
   id: string;
@@ -7,9 +8,8 @@ export interface Terrain {
   glyph: GlyphKind;
 }
 
-export type GlyphKind =
-  | "none" | "waves" | "grass" | "farm" | "forest" | "pines" | "hills"
-  | "mountains" | "swamp" | "dunes" | "cracks" | "snow" | "jungle" | "ruins";
+/** "none" or a game-icons symbol id (see TERRAIN_SYMBOLS) */
+export type GlyphKind = string;
 
 export interface HexFeature {
   icon?: string;     // icon id, see icons.ts
@@ -31,23 +31,27 @@ export interface HexMap {
   /** keyed by hex number, e.g. "0101" */
   features: Record<string, HexFeature>;
   view?: { showGrid: boolean; showNumbers: boolean; showLabels: boolean };
+  /** sub-maps, keyed by the hex number they zoom into */
+  children?: Record<string, HexMap>;
+  /** set on a sub-map: how many of its hexes fit across one parent hex */
+  ratio?: number;
 }
 
 export const DEFAULT_TERRAINS: Terrain[] = [
   { id: "ocean", name: "Oceano", color: "#5b86b0", glyph: "waves" },
-  { id: "water", name: "Lago / água rasa", color: "#86b2cf", glyph: "waves" },
+  { id: "water", name: "Lago / água rasa", color: "#86b2cf", glyph: "wave-crest" },
   { id: "plains", name: "Planície", color: "#c9cf8a", glyph: "grass" },
-  { id: "farm", name: "Campos cultivados", color: "#dccd8e", glyph: "farm" },
-  { id: "forest", name: "Floresta", color: "#7fa267", glyph: "forest" },
-  { id: "pines", name: "Pinheiral", color: "#5f8a5c", glyph: "pines" },
-  { id: "jungle", name: "Mata fechada", color: "#4f7d4a", glyph: "jungle" },
-  { id: "hills", name: "Colinas", color: "#b9b277", glyph: "hills" },
-  { id: "mountains", name: "Montanhas", color: "#a89c86", glyph: "mountains" },
-  { id: "swamp", name: "Pântano", color: "#8a9b72", glyph: "swamp" },
-  { id: "desert", name: "Deserto", color: "#e3cf9b", glyph: "dunes" },
-  { id: "badlands", name: "Ermo", color: "#c4a07a", glyph: "cracks" },
-  { id: "snow", name: "Neve / geleira", color: "#eef1f3", glyph: "snow" },
-  { id: "ruins", name: "Ruínas antigas", color: "#a9a49a", glyph: "ruins" },
+  { id: "farm", name: "Campos cultivados", color: "#dccd8e", glyph: "wheat" },
+  { id: "forest", name: "Floresta", color: "#8fb070", glyph: "forest" },
+  { id: "pines", name: "Pinheiral", color: "#6f9a66", glyph: "pine-tree" },
+  { id: "jungle", name: "Mata fechada", color: "#5d8c55", glyph: "jungle" },
+  { id: "hills", name: "Colinas", color: "#bfb57a", glyph: "hills" },
+  { id: "mountains", name: "Montanhas", color: "#ab9f8a", glyph: "peaks" },
+  { id: "swamp", name: "Pântano", color: "#8fa27a", glyph: "reed" },
+  { id: "desert", name: "Deserto", color: "#e3cf9b", glyph: "cactus" },
+  { id: "badlands", name: "Ermo", color: "#c9a882", glyph: "dead-wood" },
+  { id: "snow", name: "Neve / geleira", color: "#eef1f3", glyph: "snowflake-1" },
+  { id: "ruins", name: "Ruínas antigas", color: "#aaa59b", glyph: "ancient-ruins" },
 ];
 
 export function newMap(name: string, cols: number, rows: number, hexKm: number, fill = "plains"): HexMap {
@@ -66,7 +70,10 @@ export function newMap(name: string, cols: number, rows: number, hexKm: number, 
 
 export function parseMap(text: string, fallbackName = "Mapa"): HexMap {
   if (!text.trim()) return newMap(fallbackName, 40, 30, 15);
-  const raw = JSON.parse(text);
+  return parseRaw(JSON.parse(text), fallbackName);
+}
+
+function parseRaw(raw: any, fallbackName: string): HexMap {
   const cols = clampInt(raw.cols, 1, 400, 40);
   const rows = clampInt(raw.rows, 1, 400, 30);
   const terrains: Terrain[] = Array.isArray(raw.terrains) && raw.terrains.length
@@ -74,7 +81,7 @@ export function parseMap(text: string, fallbackName = "Mapa"): HexMap {
         id: String(t.id ?? `t${i}`),
         name: String(t.name ?? t.id ?? `Terreno ${i}`),
         color: String(t.color ?? "#cccccc"),
-        glyph: (t.glyph ?? "none") as GlyphKind,
+        glyph: OLD_GLYPHS[t.glyph] ?? String(t.glyph ?? "none"),
       }))
     : DEFAULT_TERRAINS.map((t) => ({ ...t }));
   const fill = terrains[0].id;
@@ -86,12 +93,25 @@ export function parseMap(text: string, fallbackName = "Mapa"): HexMap {
   const features: Record<string, HexFeature> = {};
   if (raw.features && typeof raw.features === "object") {
     for (const [k, v] of Object.entries<any>(raw.features)) {
-      if (v && typeof v === "object") features[k] = cleanFeature(v) ?? {};
+      if (v && typeof v === "object") {
+        features[k] = cleanFeature(v) ?? {};
+        const ic = features[k].icon;
+        if (ic && OLD_ICON_IDS[ic]) features[k].icon = OLD_ICON_IDS[ic];
+      }
       if (!Object.keys(features[k] ?? {}).length) delete features[k];
+    }
+  }
+  let children: Record<string, HexMap> | undefined;
+  if (raw.children && typeof raw.children === "object") {
+    children = {};
+    for (const [k, v] of Object.entries<any>(raw.children)) {
+      if (v && typeof v === "object") children[k] = parseRaw(v, `${fallbackName} ${k}`);
     }
   }
   return {
     version: 1,
+    children,
+    ratio: Number(raw.ratio) > 0 ? Number(raw.ratio) : undefined,
     name: String(raw.name ?? fallbackName),
     cols,
     rows,
@@ -109,25 +129,80 @@ export function parseMap(text: string, fallbackName = "Mapa"): HexMap {
 
 /** One terrain row per line keeps the file readable and diff-friendly. */
 export function serializeMap(map: HexMap): string {
-  const head = {
+  return ser(map, "") + "\n";
+}
+
+function ser(map: HexMap, ind: string): string {
+  const head: Record<string, unknown> = {
     version: map.version, name: map.name, cols: map.cols, rows: map.rows, hexKm: map.hexKm,
-    view: map.view,
   };
+  if (map.ratio) head.ratio = map.ratio;
+  head.view = map.view;
+  const i1 = ind + "  ", i2 = ind + "    ";
   const lines: string[] = [];
   lines.push("{");
-  for (const [k, v] of Object.entries(head)) lines.push(`  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
-  lines.push(`  "terrains": [`);
-  lines.push(map.terrains.map((t) => "    " + JSON.stringify(t)).join(",\n"));
-  lines.push(`  ],`);
-  lines.push(`  "terrain": [`);
-  lines.push(map.terrain.map((row) => "    " + JSON.stringify(row)).join(",\n"));
-  lines.push(`  ],`);
+  for (const [k, v] of Object.entries(head)) lines.push(`${i1}${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+  lines.push(`${i1}"terrains": [`);
+  lines.push(map.terrains.map((t) => i2 + JSON.stringify(t)).join(",\n"));
+  lines.push(`${i1}],`);
+  lines.push(`${i1}"terrain": [`);
+  lines.push(map.terrain.map((row) => i2 + JSON.stringify(row)).join(",\n"));
+  lines.push(`${i1}],`);
   const keys = Object.keys(map.features).sort();
-  lines.push(`  "features": {`);
-  lines.push(keys.map((k) => `    ${JSON.stringify(k)}: ${JSON.stringify(map.features[k])}`).join(",\n"));
-  lines.push(`  }`);
-  lines.push("}");
-  return lines.join("\n") + "\n";
+  const kids = Object.keys(map.children ?? {}).sort();
+  lines.push(`${i1}"features": {`);
+  if (keys.length) lines.push(keys.map((k) => `${i2}${JSON.stringify(k)}: ${JSON.stringify(map.features[k])}`).join(",\n"));
+  lines.push(`${i1}}${kids.length ? "," : ""}`);
+  if (kids.length) {
+    lines.push(`${i1}"children": {`);
+    lines.push(kids.map((k) => `${i2}${JSON.stringify(k)}: ${ser(map.children![k], i2)}`).join(",\n"));
+    lines.push(`${i1}}`);
+  }
+  lines.push(ind + "}");
+  return lines.join("\n");
+}
+
+/** Every map in the tree, the root included. */
+export function allMaps(map: HexMap): HexMap[] {
+  const out = [map];
+  for (const c of Object.values(map.children ?? {})) out.push(...allMaps(c));
+  return out;
+}
+
+/**
+ * Make a sub-map that zooms into one hex. `ratio` sub-hexes fit across the parent hex.
+ * The sub-map covers the parent hex plus a ring of its neighbours, and starts painted
+ * with whatever parent terrain lies under each sub-hex.
+ */
+export function makeChildMap(parent: HexMap, col: number, row: number, ratio: number): HexMap {
+  ratio = Math.max(2, Math.min(40, Math.round(ratio)));
+  const cols = Math.ceil((2 * ratio) / 1.5) + 3;
+  const rows = ratio + 3;
+  const child: HexMap = {
+    version: 1,
+    name: `${parent.name} ${hexId(col, row, parent)}`,
+    cols, rows,
+    hexKm: +(parent.hexKm / ratio).toFixed(3),
+    ratio,
+    terrains: parent.terrains.map((t) => ({ ...t })),
+    terrain: [],
+    features: {},
+    view: { showGrid: true, showNumbers: true, showLabels: true },
+  };
+  const [pcx, pcy] = hexCenter(col, row);
+  const [w, h] = mapSize(child);
+  const fill = parent.terrain[row][col];
+  for (let r = 0; r < rows; r++) {
+    const line: string[] = [];
+    for (let c = 0; c < cols; c++) {
+      const [x, y] = hexCenter(c, r);
+      const px = pcx + (x - w / 2) / ratio, py = pcy + (y - h / 2) / ratio;
+      const ph = pixelToHex(px, py, parent);
+      line.push(ph ? parent.terrain[ph[1]][ph[0]] : fill);
+    }
+    child.terrain.push(line);
+  }
+  return child;
 }
 
 function clampInt(v: any, lo: number, hi: number, d: number) {

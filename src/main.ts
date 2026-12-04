@@ -2,7 +2,7 @@ import {
   AbstractInputSuggest, App, MarkdownRenderChild, Modal, Notice, Plugin, Setting, TAbstractFile, TFile,
   TFolder, TextFileView, WorkspaceLeaf, normalizePath,
 } from "obsidian";
-import { HexMap, newMap, parseMap, serializeMap } from "./model";
+import { HexMap, allMaps, newMap, parseMap, serializeMap } from "./model";
 import { MapEditor, EditorHost } from "./editor";
 
 const VIEW_TYPE = "hexmap-view";
@@ -30,12 +30,15 @@ export default class HexmapPlugin extends Plugin {
       const lines = src.split("\n").map((l) => l.trim()).filter(Boolean);
       let target = "";
       let height = 420;
+      let sub: string[] = [];
       for (const l of lines) {
         const m = /^height\s*:\s*(\d+)/i.exec(l);
+        const sm = /^sub(?:mapa)?\s*:\s*(.+)$/i.exec(l);
         if (m) height = Number(m[1]);
+        else if (sm) sub = sm[1].split(/[\/>, ]+/).filter(Boolean);
         else if (!target) target = l.replace(/^\[\[|\]\]$/g, "").replace(/^!/, "");
       }
-      const child = new HexmapEmbed(el, this, target, ctx.sourcePath, height);
+      const child = new HexmapEmbed(el, this, target, ctx.sourcePath, height, sub);
       ctx.addChild(child);
     });
 
@@ -87,7 +90,7 @@ export default class HexmapPlugin extends Plugin {
       await this.app.vault.process(mf, (text) => {
         let map: HexMap;
         try { map = parseMap(text, mf.basename); } catch { return text; }
-        for (const f of Object.values(map.features)) {
+        for (const f of allMaps(map).flatMap((m) => Object.values(m.features))) {
           if (!f.link) continue;
           const l = stripLink(f.link);
           const [target, sub] = l.split(/(?=[#|])/);
@@ -163,7 +166,7 @@ class HexmapView extends TextFileView {
 
 class HexmapEmbed extends MarkdownRenderChild {
   editor: MapEditor | null = null;
-  constructor(el: HTMLElement, private plugin: HexmapPlugin, private target: string, private sourcePath: string, private height: number) {
+  constructor(el: HTMLElement, private plugin: HexmapPlugin, private target: string, private sourcePath: string, private height: number, private sub: string[] = []) {
     super(el);
   }
 
@@ -195,6 +198,7 @@ class HexmapEmbed extends MarkdownRenderChild {
     box.style.height = `${this.height}px`;
     const host = this.plugin.makeHost(() => this.file(), () => {});
     this.editor = new MapEditor(box, map, host, { readOnly: true });
+    if (this.sub.length) requestAnimationFrame(() => this.editor?.goTo(this.sub));
     const open = box.createEl("button", { text: "Editar", cls: "hexmap-btn hexmap-embed-edit" });
     open.onclick = () => this.plugin.app.workspace.getLeaf(true).openFile(file);
   }

@@ -7,19 +7,19 @@
   "view": {"showGrid":true,"showNumbers":true,"showLabels":true},
   "terrains": [
     {"id":"ocean","name":"Oceano","color":"#5b86b0","glyph":"waves"},
-    {"id":"water","name":"Lago / água rasa","color":"#86b2cf","glyph":"waves"},
+    {"id":"water","name":"Lago / água rasa","color":"#86b2cf","glyph":"wave-crest"},
     {"id":"plains","name":"Planície","color":"#c9cf8a","glyph":"grass"},
-    {"id":"farm","name":"Campos cultivados","color":"#dccd8e","glyph":"farm"},
-    {"id":"forest","name":"Floresta","color":"#7fa267","glyph":"forest"},
-    {"id":"pines","name":"Pinheiral","color":"#5f8a5c","glyph":"pines"},
-    {"id":"jungle","name":"Mata fechada","color":"#4f7d4a","glyph":"jungle"},
-    {"id":"hills","name":"Colinas","color":"#b9b277","glyph":"hills"},
-    {"id":"mountains","name":"Montanhas","color":"#a89c86","glyph":"mountains"},
-    {"id":"swamp","name":"Pântano","color":"#8a9b72","glyph":"swamp"},
-    {"id":"desert","name":"Deserto","color":"#e3cf9b","glyph":"dunes"},
-    {"id":"badlands","name":"Ermo","color":"#c4a07a","glyph":"cracks"},
-    {"id":"snow","name":"Neve / geleira","color":"#eef1f3","glyph":"snow"},
-    {"id":"ruins","name":"Ruínas antigas","color":"#a9a49a","glyph":"ruins"}
+    {"id":"farm","name":"Campos cultivados","color":"#dccd8e","glyph":"wheat"},
+    {"id":"forest","name":"Floresta","color":"#8fb070","glyph":"forest"},
+    {"id":"pines","name":"Pinheiral","color":"#6f9a66","glyph":"pine-tree"},
+    {"id":"jungle","name":"Mata fechada","color":"#5d8c55","glyph":"jungle"},
+    {"id":"hills","name":"Colinas","color":"#bfb57a","glyph":"hills"},
+    {"id":"mountains","name":"Montanhas","color":"#ab9f8a","glyph":"peaks"},
+    {"id":"swamp","name":"Pântano","color":"#8fa27a","glyph":"reed"},
+    {"id":"desert","name":"Deserto","color":"#e3cf9b","glyph":"cactus"},
+    {"id":"badlands","name":"Ermo","color":"#c9a882","glyph":"dead-wood"},
+    {"id":"snow","name":"Neve / geleira","color":"#eef1f3","glyph":"snowflake-1"},
+    {"id":"ruins","name":"Ruínas antigas","color":"#aaa59b","glyph":"ancient-ruins"}
   ],
   "terrain": [
     ["ocean","ocean","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","water","pines","pines","pines","pines","pines","pines","pines","mountains","mountains"],
@@ -54,6 +54,5 @@
     ["ocean","ocean","mountains","mountains","pines","pines","mountains","mountains","pines","mountains","mountains","mountains","mountains","pines","pines","pines","pines","desert","badlands","badlands","hills","desert","badlands","badlands","desert","badlands","badlands","badlands","badlands","desert","hills","desert","desert","badlands","desert","desert","badlands","badlands","badlands","badlands"]
   ],
   "features": {
-
   }
 }
