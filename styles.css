@@ -1,0 +1,92 @@
+/* Hexmap plugin. Uses Obsidian theme variables with fallbacks for the test harness. */
+.hexmap-root {
+  display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none;
+  font-size: var(--font-ui-small, 13px); color: var(--text-normal, #222);
+}
+.hexmap-bar {
+  display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center;
+  padding: 6px 8px; border-bottom: 1px solid var(--background-modifier-border, #ccc);
+}
+.hexmap-group { display: flex; gap: 3px; align-items: center; }
+.hexmap-right { margin-left: auto; }
+.hexmap-root .hexmap-btn {
+  padding: 3px 9px; height: auto; font-size: var(--font-ui-small, 13px); cursor: pointer;
+  border-radius: 5px; box-shadow: none;
+  background: var(--interactive-normal, #eee); border: 1px solid var(--background-modifier-border, #ccc);
+  color: var(--text-normal, #222);
+}
+.hexmap-root .hexmap-btn:hover { background: var(--interactive-hover, #e2e2e2); }
+.hexmap-root .hexmap-btn.is-active {
+  background: var(--interactive-accent, #6b4fa0); color: var(--text-on-accent, #fff);
+  border-color: var(--interactive-accent, #6b4fa0);
+}
+.hexmap-root .hexmap-btn:disabled { opacity: .4; cursor: default; }
+.hexmap-root .hexmap-btn.mod-cta { background: var(--interactive-accent, #6b4fa0); color: var(--text-on-accent, #fff); }
+.hexmap-root .hexmap-small { padding: 1px 6px; font-size: 11px; }
+.hexmap-root .hexmap-danger { margin-top: 10px; color: var(--text-error, #b3261e); }
+.hexmap-muted { color: var(--text-muted, #777); font-size: 12px; }
+.hexmap-body { display: flex; flex: 1; min-height: 0; }
+.hexmap-side, .hexmap-inspector {
+  width: 190px; flex: 0 0 auto; overflow-y: auto; padding: 8px;
+  border-right: 1px solid var(--background-modifier-border, #ccc);
+}
+.hexmap-inspector { width: 230px; border-right: none; border-left: 1px solid var(--background-modifier-border, #ccc); }
+.hexmap-heading { font-weight: 600; margin: 4px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted, #666); }
+.hexmap-terrains { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
+.hexmap-root .hexmap-terrain {
+  display: flex; align-items: center; gap: 8px; padding: 2px 6px 2px 2px; height: auto; justify-content: flex-start;
+  background: transparent; border: 1px solid transparent; border-radius: 5px; box-shadow: none; cursor: pointer;
+  color: var(--text-normal, #222); font-size: 12px; text-align: left;
+}
+.hexmap-root .hexmap-terrain:hover { background: var(--background-modifier-hover, #eee); }
+.hexmap-root .hexmap-terrain.is-active { border-color: var(--interactive-accent, #6b4fa0); background: var(--background-modifier-hover, #eee); }
+.hexmap-icons { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-bottom: 8px; }
+.hexmap-root .hexmap-iconbtn {
+  padding: 2px; height: auto; display: flex; justify-content: center; background: #d9d2c3;
+  border: 2px solid transparent; border-radius: 5px; box-shadow: none; cursor: pointer;
+}
+.hexmap-root .hexmap-iconbtn.is-active { border-color: var(--interactive-accent, #6b4fa0); }
+.hexmap-colorrow { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.hexmap-colorrow input[type=color] { width: 32px; height: 22px; padding: 0; border: none; background: none; }
+.hexmap-canvas-wrap { position: relative; flex: 1; min-width: 0; overflow: hidden; touch-action: none; background: #d9d2c3; }
+.hexmap-canvas { position: absolute; inset: 0; display: block; }
+.hexmap-canvas-wrap[data-tool=pan] { cursor: grab; }
+.hexmap-canvas-wrap[data-tool=paint], .hexmap-canvas-wrap[data-tool=fill], .hexmap-canvas-wrap[data-tool=icon] { cursor: crosshair; }
+.hexmap-status {
+  padding: 3px 8px; font-size: 11px; color: var(--text-muted, #666); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-top: 1px solid var(--background-modifier-border, #ccc);
+}
+.hexmap-field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 9px; font-size: 12px; }
+.hexmap-field > span { color: var(--text-muted, #666); }
+.hexmap-field input, .hexmap-field select, .hexmap-field textarea { width: 100%; font-size: 13px; }
+.hexmap-field textarea { resize: vertical; }
+.hexmap-linkrow { display: flex; gap: 4px; }
+.hexmap-linkrow input { flex: 1; min-width: 0; }
+.hexmap-modal-bg { position: absolute; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.hexmap-root { position: relative; }
+.hexmap-modal {
+  background: var(--background-primary, #fff); border-radius: 8px; padding: 14px 18px; width: min(560px, 92%);
+  max-height: 86%; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.3);
+}
+.hexmap-modal h3 { margin: 0 0 10px; }
+.hexmap-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hexmap-terrain-row { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+.hexmap-terrain-row input:not([type]) { flex: 1; min-width: 0; }
+.hexmap-terrain-row input[type=color] { width: 32px; height: 24px; padding: 0; border: none; }
+.hexmap-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
+.hexmap-embed { position: relative; border: 1px solid var(--background-modifier-border, #ccc); border-radius: 6px; overflow: hidden; }
+.hexmap-embed .hexmap-root { height: 100%; }
+.hexmap-embed .hexmap-status { position: absolute; left: 0; right: 0; bottom: 0; background: var(--background-primary, #fff); opacity: .85; }
+.hexmap-root .hexmap-embed-edit { position: absolute; top: 6px; right: 6px; z-index: 2; }
+.hexmap-embed > .hexmap-btn { position: absolute; top: 6px; right: 6px; z-index: 2; }
+.hexmap-suggest-path { font-size: 11px; color: var(--text-muted); }
+.hexmap-error { color: var(--text-error); }
+.workspace-leaf-content[data-type=hexmap-view] .view-content { padding: 0; overflow: hidden; }
+@media (max-width: 760px) {
+  .hexmap-body { flex-direction: column; }
+  .hexmap-side { width: auto; border-right: none; border-bottom: 1px solid var(--background-modifier-border, #ccc); max-height: 120px; }
+  .hexmap-terrains { flex-direction: row; flex-wrap: wrap; }
+  .hexmap-icons { grid-template-columns: repeat(7, 1fr); }
+  .hexmap-inspector { width: auto; border-left: none; border-top: 1px solid var(--background-modifier-border, #ccc); max-height: 200px; }
+  .hexmap-canvas-wrap { min-height: 280px; }
+}

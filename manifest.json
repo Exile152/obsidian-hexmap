@@ -1,0 +1,9 @@
+{
+  "id": "hexmap",
+  "name": "Hexmap",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.10",
+  "description": "Hand-painted hex maps stored in one file per map: terrain brush and fill, icons, labels, links from hexes to notes, PNG export.",
+  "author": "Exile",
+  "isDesktopOnly": false
+}
