@@ -1,7 +1,9 @@
 name: Release
+# Every push to main: if manifest.json has a version with no release yet, build and publish it.
 on:
   push:
-    tags: ["*"]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -12,8 +14,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci && npm run build
-      - name: Publish release with plugin files
+      - name: Read version
+        id: v
+        run: echo "version=$(node -p "require('./manifest.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Check for existing release
+        id: exists
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" main.js manifest.json styles.css --title "$GITHUB_REF_NAME" --notes "Hexmap $GITHUB_REF_NAME"
+        run: |
+          if gh release view "${{ steps.v.outputs.version }}" >/dev/null 2>&1; then echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.exists.outputs.yes != '1'
+        run: npm ci && npm run build
+      - if: steps.exists.outputs.yes != '1'
+        name: Publish release with plugin files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.v.outputs.version }}" main.js manifest.json styles.css \
+            --target "$GITHUB_SHA" --title "${{ steps.v.outputs.version }}" --notes "Hexmap ${{ steps.v.outputs.version }}"
